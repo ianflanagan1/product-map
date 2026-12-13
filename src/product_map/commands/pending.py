@@ -1,27 +1,36 @@
-"""product-map pending [<dir>]
+"""`product-map pending [<dir>]`: list the pages and actions waiting for a description."""
 
-Prints, as JSON, each page and action of the app in <dir>, the current folder by default, whose
-description is missing or was written from facts that have since changed: its key and its facts.
-Describe them with product-map describe.
-"""
-
+import argparse
 import json
 from pathlib import Path
+from typing import final
 
 from cli_kit import cli
 from cli_kit.outcome import NothingToDo
 
 from product_map import config, descriptions, scan
 
+_DESCRIPTION = """\
+Prints, as JSON, each page and action of the app in <dir>, the current folder by default, whose
+description is missing or was written from facts that have since changed: its key and its facts.
+Describe them with product-map describe.
+"""
+
+
+@final
+class _Arguments(argparse.Namespace):
+    dir: str = "."
+
 
 def register(subparsers: cli.Subparsers) -> None:
-    parser = subparsers.add_parser(
+    parser = subparsers.add_command(
         "pending",
-        help="list the pages and actions waiting for a description",
-        description=__doc__.split("\n\n", 1)[1],
+        "list the pages and actions waiting for a description",
+        _DESCRIPTION,
+        _Arguments,
+        lambda args: pending(Path(args.dir)),
     )
-    parser.add_argument("dir", nargs="?", default=".", help="the app's repository")
-    parser.set_defaults(run=lambda args: pending(Path(args.dir)))
+    _ = parser.add_argument("dir", nargs="?", default=".", help="the app's repository")
 
 
 def pending(root: Path) -> NothingToDo:

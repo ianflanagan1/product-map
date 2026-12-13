@@ -1,5 +1,16 @@
-"""product-map describe [<dir>]
+"""`product-map describe [<dir>]`: keep the descriptions given on stdin."""
 
+import argparse
+import sys
+from pathlib import Path
+from typing import TextIO, final
+
+from cli_kit import cli
+from cli_kit.outcome import Done, Precondition
+
+from product_map import config, descriptions, scan
+
+_DESCRIPTION = """\
 Keeps the descriptions given on stdin, for pages and actions waiting for one in the app in <dir>,
 the current folder by default. Each starts with a `## ` line giving its key, as product-map pending
 names it. An action's has a `Title: ` line next, naming what people do. The lines after are its
@@ -16,24 +27,21 @@ Each description is a few sentences of plain words, at most 500 characters. Noth
 every one is right. Descriptions of pages and actions the app no longer has are dropped.
 """
 
-import sys
-from pathlib import Path
-from typing import TextIO
 
-from cli_kit import cli
-from cli_kit.outcome import Done, Precondition
-
-from product_map import config, descriptions, scan
+@final
+class _Arguments(argparse.Namespace):
+    dir: str = "."
 
 
 def register(subparsers: cli.Subparsers) -> None:
-    parser = subparsers.add_parser(
+    parser = subparsers.add_command(
         "describe",
-        help="keep the descriptions given on stdin",
-        description=__doc__.split("\n\n", 1)[1],
+        "keep the descriptions given on stdin",
+        _DESCRIPTION,
+        _Arguments,
+        lambda args: describe(Path(args.dir)),
     )
-    parser.add_argument("dir", nargs="?", default=".", help="the app's repository")
-    parser.set_defaults(run=lambda args: describe(Path(args.dir)))
+    _ = parser.add_argument("dir", nargs="?", default=".", help="the app's repository")
 
 
 def describe(root: Path, stdin: TextIO | None = None) -> Done:

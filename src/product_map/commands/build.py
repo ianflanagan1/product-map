@@ -1,14 +1,9 @@
-"""product-map build [<dir>] [--check]
+"""`product-map build [<dir>] [--check]`: write the product map."""
 
-Writes the product map of the app in <dir>, the current folder by default, to map/ in the folder
-its .config/ianf-product-map.toml names, once every page and action is described: index.md, a
-file in areas/ for each area of the app, and choices.md. The map is left as it is while what it
-says is unchanged, so building it after every commit changes it only when the app does. --check
-writes nothing, and fails when the map is out of date.
-"""
-
+import argparse
 import shutil
 from pathlib import Path
+from typing import final
 
 from cli_kit import cli
 from cli_kit.outcome import Done, NothingToDo, Precondition
@@ -20,13 +15,31 @@ FOLDER = "map"
 OLD_FILE = "product-map.md"
 
 
+_DESCRIPTION = """\
+Writes the product map of the app in <dir>, the current folder by default, to map/ in the folder
+its .config/ianf-product-map.toml names, once every page and action is described: index.md, a
+file in areas/ for each area of the app, and choices.md. The map is left as it is while what it
+says is unchanged, so building it after every commit changes it only when the app does. --check
+writes nothing, and fails when the map is out of date.
+"""
+
+
+@final
+class _Arguments(argparse.Namespace):
+    dir: str = "."
+    check: bool = False
+
+
 def register(subparsers: cli.Subparsers) -> None:
-    parser = subparsers.add_parser(
-        "build", help="write the product map", description=__doc__.split("\n\n", 1)[1]
+    parser = subparsers.add_command(
+        "build",
+        "write the product map",
+        _DESCRIPTION,
+        _Arguments,
+        lambda args: build(Path(args.dir), check=args.check),
     )
-    parser.add_argument("dir", nargs="?", default=".", help="the app's repository")
-    parser.add_argument("--check", action="store_true", help="only check it's up to date")
-    parser.set_defaults(run=lambda args: build(Path(args.dir), check=args.check))
+    _ = parser.add_argument("dir", nargs="?", default=".", help="the app's repository")
+    _ = parser.add_argument("--check", action="store_true", help="only check it's up to date")
 
 
 def build(root: Path, *, check: bool = False) -> Done | NothingToDo:
