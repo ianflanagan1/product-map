@@ -182,7 +182,7 @@ def write(root: Path, files: dict[str, str]) -> None:
     for name, content in files.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(textwrap.dedent(content).lstrip("\n"))
+        _ = path.write_text(textwrap.dedent(content).lstrip("\n"))
 
 
 @pytest.fixture
@@ -191,14 +191,14 @@ def repo(tmp_path: Path) -> Path:
     root = tmp_path / "tiny-cafe"
     write(root, FILES)
     git = ["git", "-C", str(root), "-c", "user.name=T", "-c", "user.email=t@example.com"]
-    subprocess.run([*git, "init", "--quiet"], check=True)
-    subprocess.run([*git, "add", "."], check=True)
-    subprocess.run(
+    _ = subprocess.run([*git, "init", "--quiet"], check=True)
+    _ = subprocess.run([*git, "add", "."], check=True)
+    _ = subprocess.run(
         [*git, "commit", "--quiet", "--message", "Start", "--date=2026-10-01T09:00:00"],
         check=True,
         env={"GIT_COMMITTER_DATE": "2026-10-01T09:00:00", "PATH": "/usr/bin:/bin"},
     )
-    subprocess.run([*git, "tag", "v1.2.0"], check=True)
+    _ = subprocess.run([*git, "tag", "v1.2.0"], check=True)
     return root
 
 

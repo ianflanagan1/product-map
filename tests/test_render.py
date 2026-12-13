@@ -1,11 +1,12 @@
 """The product map as Markdown."""
 
-import tomllib
+import msgspec
 
 from product_map import render
+from product_map.descriptions import Descriptions
 from product_map.facts import App, Entry
 
-TRACKER = {
+TRACKER: dict[str, object] = {
     "kind": "jira",
     "site": "shop.atlassian.net",
     "space": "SHOP",
@@ -14,22 +15,22 @@ TRACKER = {
 }
 
 
-def shop() -> tuple[App, dict]:
+def shop() -> tuple[App, Descriptions]:
     favs = Entry(
         "page",
         "favs",
         "Favourites",
         ["/favs"],
-        True,
-        ["Saved"],
-        ["button: Remove"],
-        [["Home", "/"]],
-        ["No results"],
-        ["Render favs."],
+        login=True,
+        texts=["Saved"],
+        controls=["button: Remove"],
+        links=[["Home", "/"]],
+        messages=["No results"],
+        notes=["Render favs."],
     )
     thanks = Entry("page", "thanks", "Thanks")
-    save = Entry("action", "POST /api/v1/favs", "POST /api/v1/favs", ["/api/v1/favs"], True)
-    delete = Entry("action", "DELETE /account", "DELETE /account", ["/account"], True)
+    save = Entry("action", "POST /api/v1/favs", "POST /api/v1/favs", ["/api/v1/favs"], login=True)
+    delete = Entry("action", "DELETE /account", "DELETE /account", ["/account"], login=True)
     app = App(
         [["List", "/list"]],
         ["field: Search town"],
@@ -38,7 +39,7 @@ def shop() -> tuple[App, dict]:
         ["Leave?"],
         {"Venue type": ["Cafe", "Bar"]},
     )
-    described = {
+    described: Descriptions = {
         "page:favs": {"description": "Your saved places."},
         "action:POST /api/v1/favs": {"title": "Saving a favourite", "description": "Saved."},
         "action:DELETE /account": {"title": "Deleting your account", "description": "Gone."},
@@ -67,13 +68,17 @@ def test_the_index_has_the_front_matter_what_is_on_every_page_and_each_area_s_co
                 "",
                 "## Areas",
                 "",
-                "Each area's pages, and the things people do there, are in its file in `areas/`,"
-                " next to this one, with what's on each page and the messages it can show."
-                " The choices the app offers are in `choices.md`.",
+                (
+                    "Each area's pages, and the things people do there, are in its file in"
+                    + " `areas/`, next to this one, with what's on each page and the messages it"
+                    + " can show. The choices the app offers are in `choices.md`."
+                ),
                 "",
                 "- Favourites, `areas/favs.md`: Favourites (`/favs`). Saving a favourite.",
-                "- Other pages and things people do, `areas/other.md`: Thanks."
-                " Deleting your account.",
+                (
+                    "- Other pages and things people do, `areas/other.md`: Thanks."
+                    + " Deleting your account."
+                ),
                 "",
             ]
         )
@@ -83,32 +88,32 @@ def test_the_index_has_the_front_matter_what_is_on_every_page_and_each_area_s_co
 def test_an_area_file_has_its_pages_then_the_things_people_do_there_in_full():
     app, described = shop()
     area = render.files(app, described, "Shop", "v1", TRACKER)["areas/favs.md"]
-    assert area == "\n".join(
-        [
-            "# Favourites, in Shop",
-            "",
-            "## Pages",
-            "",
-            "### Favourites",
-            "",
-            "`/favs` · only people logged in",
-            "",
-            "Your saved places.",
-            "",
-            "- Shows: “Saved”",
-            "- Button: “Remove”",
-            "- Links: “Home” (`/`)",
-            "- Can show: “No results”",
-            "",
-            "## Things people do",
-            "",
-            "### Saving a favourite",
-            "",
-            "`/api/v1/favs` · only people logged in",
-            "",
-            "Saved.",
-            "",
-        ]
+    assert (
+        area
+        == """\
+# Favourites, in Shop
+
+## Pages
+
+### Favourites
+
+`/favs` · only people logged in
+
+Your saved places.
+
+- Shows: “Saved”
+- Button: “Remove”
+- Links: “Home” (`/`)
+- Can show: “No results”
+
+## Things people do
+
+### Saving a favourite
+
+`/api/v1/favs` · only people logged in
+
+Saved.
+"""
     )
 
 
@@ -166,7 +171,7 @@ def test_addresses_name_what_goes_in_them_in_words():
 def test_the_header_opens_with_toml_front_matter_naming_the_app_its_version_and_tracker():
     text = render.header("Shop", "v1.2.0, 2026-10-01", TRACKER)
     assert text.startswith("+++\n")
-    assert tomllib.loads(text.split("+++\n")[1]) == {
+    assert msgspec.toml.decode(text.split("+++\n")[1], type=dict[str, object]) == {
         "app": "Shop",
         "built_from": "v1.2.0, 2026-10-01",
         "tracker": TRACKER,
@@ -175,15 +180,16 @@ def test_the_header_opens_with_toml_front_matter_naming_the_app_its_version_and_
 
 def test_the_front_matter_keeps_strings_that_need_escaping():
     text = render.header('Shop "Pro" \\ 2', "v1", {"site": "s", "space": "S"})
-    assert tomllib.loads(text.split("+++\n")[1])["app"] == 'Shop "Pro" \\ 2'
+    matter = msgspec.toml.decode(text.split("+++\n")[1], type=dict[str, object])
+    assert matter["app"] == 'Shop "Pro" \\ 2'
 
 
 def test_the_header_is_set_apart_from_what_follows():
     text = render.header("Shop", "v1.2.0, 2026-10-01", TRACKER)
     assert text.endswith(
         "+++\n\n# Shop\n\nWhat people can see and do in Shop, in the words its"
-        " screens use, for anyone describing a problem with it. Built by product-map: build it"
-        " again rather than editing it.\n\n"
+        + " screens use, for anyone describing a problem with it. Built by product-map: build it"
+        + " again rather than editing it.\n\n"
     )
 
 

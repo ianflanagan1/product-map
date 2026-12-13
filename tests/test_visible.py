@@ -6,9 +6,9 @@ from product_map import visible
 def test_text_buttons_fields_and_links_are_read_and_hidden_parts_are_not():
     shown = visible.from_html(
         "<h1>Hi &amp; bye</h1><script>x = 'no'</script><p> Two   words </p>"
-        '<a href="/x"><img alt="Home"/></a><button>Go</button>'
-        '<input type="hidden" value="secret"/><input placeholder="Town"/>'
-        '<input type="submit" value="Send"/><textarea name="note"></textarea>'
+        + '<a href="/x"><img alt="Home"/></a><button>Go</button>'
+        + '<input type="hidden" value="secret"/><input placeholder="Town"/>'
+        + '<input type="submit" value="Send"/><textarea name="note"></textarea>'
     )
     assert shown.texts == ["Hi & bye", "Two words"]
     assert shown.links == [("Home", "/x")]
@@ -18,7 +18,7 @@ def test_text_buttons_fields_and_links_are_read_and_hidden_parts_are_not():
 def test_a_tick_box_or_choice_is_named_by_its_label():
     shown = visible.from_html(
         '<label for="a">Cafes</label><input type="checkbox" id="a" name="typesCafes"/>'
-        '<label><input type="radio" name="m"/> Oat milk</label>'
+        + '<label><input type="radio" name="m"/> Oat milk</label>'
     )
     assert shown.controls == ["tick box: Cafes", "choice: Oat milk"]
 

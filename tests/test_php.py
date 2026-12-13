@@ -44,5 +44,7 @@ def test_methods_carry_their_attributes_docblock_and_body():
     assert show.doc == "Show the page."
     assert show.params == "Request $r"
     assert "return 2;" in show.body
-    assert later.name == "later" and later.body == ""
-    assert other.attributes == [] and other.doc == ""
+    assert later.name == "later"
+    assert later.body == ""
+    assert other.attributes == []
+    assert other.doc == ""

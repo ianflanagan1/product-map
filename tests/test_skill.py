@@ -12,11 +12,11 @@ SKILL = Path(__file__).parent.parent / "skills" / "product-map" / "SKILL.md"
 
 def frontmatter() -> dict[str, str]:
     block = SKILL.read_text().split("---\n")[1]
-    return dict(line.split(": ", 1) for line in block.splitlines())
+    return {key: value for key, _, value in (line.partition(": ") for line in block.splitlines())}
 
 
 def rules() -> list[str]:
-    return re.findall(r"Bash\(([^)]*)\)", frontmatter()["allowed-tools"])
+    return [m[1] for m in re.finditer(r"Bash\(([^)]*)\)", frontmatter()["allowed-tools"])]
 
 
 def allowed(command: str) -> bool:
@@ -31,7 +31,7 @@ def allowed(command: str) -> bool:
 
 def loading_commands() -> list[str]:
     """What the skill runs as it loads, other than cat, which needs no rule, split at "; "."""
-    lines = re.findall(r"^!`(.*)`$", SKILL.read_text(), re.MULTILINE)
+    lines = [m[1] for m in re.finditer(r"^!`(.*)`$", SKILL.read_text(), re.MULTILINE)]
     commands = [part for line in lines for part in line.replace(" 2>&1", "").split("; ")]
     return [c for c in commands if not c.startswith("cat ")]
 
@@ -61,7 +61,7 @@ def test_it_checks_product_map_is_installed_as_it_loads():
 
 
 @pytest.mark.parametrize("command", loading_commands())
-def test_every_command_it_runs_as_it_loads_is_allowed(command):
+def test_every_command_it_runs_as_it_loads_is_allowed(command: str):
     assert allowed(command)
 
 
@@ -73,7 +73,7 @@ def test_every_command_it_runs_as_it_loads_is_allowed(command):
         "product-map build .",
     ],
 )
-def test_the_commands_it_builds_with_are_allowed(command):
+def test_the_commands_it_builds_with_are_allowed(command: str):
     assert allowed(command)
 
 

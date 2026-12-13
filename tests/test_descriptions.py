@@ -1,5 +1,7 @@
 """Descriptions written once and kept while what they describe stays the same."""
 
+from pathlib import Path
+
 import pytest
 from cli_kit.outcome import Precondition
 
@@ -36,21 +38,21 @@ def test_a_change_to_its_facts_makes_it_wait_again():
 
 def test_an_action_needs_a_title():
     with pytest.raises(Precondition) as raised:
-        descriptions.accept(app(ACTION), {}, {"action:POST /note": {"description": "Saves."}})
+        _ = descriptions.accept(app(ACTION), {}, {"action:POST /note": {"description": "Saves."}})
     assert raised.value.details == ("action:POST /note: no title",)
 
 
 @pytest.mark.parametrize(
-    "given, problem",
+    ("given", "problem"),
     [
         ({"page:nope": {"description": "x"}}, "page:nope: not waiting for a description"),
         ({"page:home": {"description": " "}}, "page:home: no description"),
         ({"page:home": {"description": "x" * 501}}, "page:home: description over 500 characters"),
     ],
 )
-def test_a_wrong_description_keeps_nothing(given, problem):
+def test_a_wrong_description_keeps_nothing(given: descriptions.Descriptions, problem: str):
     with pytest.raises(Precondition) as raised:
-        descriptions.accept(app(PAGE), {}, given)
+        _ = descriptions.accept(app(PAGE), {}, given)
     assert problem in raised.value.details
 
 
@@ -60,7 +62,7 @@ def test_descriptions_of_entries_gone_from_the_app_are_dropped():
     assert list(kept) == ["page:home"]
 
 
-def test_they_are_saved_and_loaded_back(tmp_path):
+def test_they_are_saved_and_loaded_back(tmp_path: Path):
     kept = {"page:home": {"fingerprint": "f", "description": "Café."}}
     descriptions.save(tmp_path / "out", kept)
     assert descriptions.load(tmp_path / "out") == kept
