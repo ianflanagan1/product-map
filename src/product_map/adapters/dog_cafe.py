@@ -4,6 +4,7 @@ resources/views/layouts/main.php; form inputs checked by the rules in each FormR
 in src/Framework/Errors/ErrorCode.php; and named choices in src/Enums."""
 
 import re
+from collections.abc import Hashable, Iterable
 from pathlib import Path
 
 from product_map import php, visible
@@ -17,12 +18,12 @@ def scan(source: Path, static: Path | None) -> App:
     """The app whose PHP is in source and whose public scripts are in static."""
     app = App()
     pages_dir = source / "resources" / "views" / "pages"
-    pages = {d.name: _page(d, static) for d in sorted(pages_dir.iterdir()) if d.is_dir()}
+    pages = {d.name: _page(d) for d in sorted(pages_dir.iterdir()) if d.is_dir()}
     scripts = {d.name: _scripts(d / "head.php") for d in pages_dir.iterdir() if d.is_dir()}
     headed = [
         set(s) for page_id, s in scripts.items() if (pages_dir / page_id / "head.php").exists()
     ]
-    shared = set.intersection(*headed) if headed else set()
+    shared = headed[0].intersection(*headed[1:]) if headed else set[str]()
     """The scripts on every page with a head of its own: their messages can show anywhere."""
     for page_id, page in pages.items():
         page.messages = _unique(
@@ -42,7 +43,7 @@ def scan(source: Path, static: Path | None) -> App:
                     continue
                 reached = _reached(method, methods)
                 rendered = _unique(
-                    p for m in reached for p in re.findall(r"page:\s*'(\w+)'", m.body)
+                    p[1] for m in reached for p in re.finditer(r"page:\s*'(\w+)'", m.body)
                 )
                 login = any("->guard(" in m.body for m in reached)
                 checks = _input_messages(method, uses, source, messages)
@@ -79,11 +80,13 @@ def scan(source: Path, static: Path | None) -> App:
     return app
 
 
-def _page(directory: Path, static: Path | None) -> Entry:
+def _page(directory: Path) -> Entry:
     head = directory / "head.php"
     body = directory / "body.php"
     shown = visible.from_template(body.read_text()) if body.exists() else visible.Visible()
-    name = (visible.title(head.read_text()) if head.exists() else None) or _words(directory.name)
+    name = (visible.title(head.read_text()) if head.exists() else None) or _words(
+        directory.name, sentence=True
+    )
     return Entry(
         "page",
         directory.name,
@@ -97,7 +100,7 @@ def _page(directory: Path, static: Path | None) -> Entry:
 def _scripts(head: Path) -> list[str]:
     if not head.exists():
         return []
-    return _unique(re.findall(r"src=\"/js/([\w-]+)\.js\"", head.read_text()))
+    return _unique(m[1] for m in re.finditer(r"src=\"/js/([\w-]+)\.js\"", head.read_text()))
 
 
 def _script(static: Path | None, name: str) -> list[str]:
@@ -108,13 +111,15 @@ def _script(static: Path | None, name: str) -> list[str]:
 def _controllers(source: Path) -> list[Path]:
     listing = (source / "config" / "routerRegisterFromAttributes.php").read_text()
     uses = _uses(listing, source)
-    return [uses[name] for name in re.findall(r"(\w+)::class", listing) if name in uses]
+    names = [m[1] for m in re.finditer(r"(\w+)::class", listing)]
+    return [uses[name] for name in names if name in uses]
 
 
 def _uses(code: str, source: Path) -> dict[str, Path]:
     """Each class the file imports from App\\, by its short name, and the file it's in."""
     found: dict[str, Path] = {}
-    for full in re.findall(r"^use\s+App\\([\w\\]+);", code, re.M):
+    for use in re.finditer(r"^use\s+App\\([\w\\]+);", code, re.MULTILINE):
+        full = use[1]
         found[full.rsplit("\\", 1)[-1]] = source / "src" / (full.replace("\\", "/") + ".php")
     return found
 
@@ -124,7 +129,8 @@ def _reached(method: php.Method, methods: dict[str, php.Method]) -> list[php.Met
     seen = {method.name: method}
     queue = [method]
     while queue:
-        for called in re.findall(r"\$this->(\w+)\(", queue.pop().body):
+        for call in re.finditer(r"\$this->(\w+)\(", queue.pop().body):
+            called = call[1]
             if called in methods and called not in seen:
                 seen[called] = methods[called]
                 queue.append(methods[called])
@@ -134,8 +140,8 @@ def _reached(method: php.Method, methods: dict[str, php.Method]) -> list[php.Met
 def _error_messages(source: Path) -> dict[str, str]:
     code = (source / "src" / "Framework" / "Errors" / "ErrorCode.php").read_text()
     return {
-        name: php.unquote(literal)
-        for name, literal in re.findall(r"self::(\w+)\s*=>\s*(" + php.STRING + ")", code)
+        m[1]: php.unquote(m[2])
+        for m in re.finditer(r"self::(\w+)\s*=>\s*(" + php.STRING + ")", code)
     }
 
 
@@ -148,9 +154,11 @@ def _rule_errors(source: Path) -> dict[tuple[str, str], str]:
         name = re.match(r"'(\w+)'", case)
         if not name:
             continue
-        for kind, cls in re.findall(r"'(string|int|float)'\s*=>\s*new\s+(\w+)", case) or [
-            (kind, cls) for cls in re.findall(r"return\s+new\s+(\w+)", case)[:1] for kind in ("*",)
-        ]:
+        typed = [
+            (m[1], m[2]) for m in re.finditer(r"'(string|int|float)'\s*=>\s*new\s+(\w+)", case)
+        ]
+        returned = [("*", m[1]) for m in re.finditer(r"return\s+new\s+(\w+)", case)][:1]
+        for kind, cls in typed or returned:
             path = uses.get(cls)
             code = path.read_text() if path and path.exists() else ""
             if error := re.search(r"ErrorCode::(\w+)", code):
@@ -164,19 +172,23 @@ def _input_messages(
     """The messages the inputs a route takes can fail with, as people see them."""
     found: list[str] = []
     rules = None
-    for request in re.findall(r"(\w+Request)\s+\$", method.params):
+    for match in re.finditer(r"(\w+Request)\s+\$", method.params):
+        request = match[1]
         path = uses.get(request)
         if not path or not path.exists():
             continue
         rules = rules if rules is not None else _rule_errors(source)
         code = path.read_text()
-        for field, spec in re.findall(
-            r"'(\w+)'\s*=>\s*\[\s*'filter'(.*?)(?='\w+'\s*=>\s*\[\s*'filter'|\Z)", code, re.S
+        for input_ in re.finditer(
+            r"'(\w+)'\s*=>\s*\[\s*'filter'(.*?)(?='\w+'\s*=>\s*\[\s*'filter'|\Z)",
+            code,
+            re.DOTALL,
         ):
-            kind = _FILTER_TYPES.get(
-                next(iter(re.findall(r"'type'\s*=>\s*(\w+)", spec)), ""), "string"
-            )
-            listed = re.search(r"'rules'\s*=>\s*\[(.*?)\]", spec, re.S)
+            field = input_[1]
+            spec = input_[2]
+            filter_type = re.search(r"'type'\s*=>\s*(\w+)", spec)
+            kind = _FILTER_TYPES.get(filter_type[1] if filter_type else "", "string")
+            listed = re.search(r"'rules'\s*=>\s*\[(.*?)\]", spec, re.DOTALL)
             for rule in php.strings(listed[1]) if listed else []:
                 name, _, parameter = rule.partition(":")
                 error = rules.get((name, kind)) or rules.get((name, "*"))
@@ -187,11 +199,11 @@ def _input_messages(
 
 
 def _error_pages(source: Path) -> list[str]:
-    codes = set()
+    codes: set[str] = set()
     for path in (source / "src").rglob("*.php"):
         code = path.read_text()
-        codes.update(re.findall(r"->error\(\s*(\d{3})", code))
-        codes.update(re.findall(r"jsonError\(\s*(\d{3})", code))
+        codes.update(m[1] for m in re.finditer(r"->error\(\s*(\d{3})", code))
+        codes.update(m[1] for m in re.finditer(r"jsonError\(\s*(\d{3})", code))
     if not codes:
         return []
     return [f"An error page showing only a number: {', '.join(sorted(codes))}"]
@@ -203,15 +215,15 @@ def _enums(source: Path) -> dict[str, list[str]]:
         code = path.read_text()
         enum = re.search(r"\benum\s+(\w+)", code)
         if enum:
-            cases = re.findall(r"\bcase\s+(\w+)\s*[=;]", code)
-            found[_words(enum[1])] = [_words(case, sentence=False) for case in cases]
+            cases = [m[1] for m in re.finditer(r"\bcase\s+(\w+)\s*[=;]", code)]
+            found[_words(enum[1], sentence=True)] = [_words(case, sentence=False) for case in cases]
     return found
 
 
-def _words(name: str, sentence: bool = True) -> str:
+def _words(name: str, *, sentence: bool) -> str:
     """CamelCase or camelCase as words: VenueOrderBy as Venue order by, or, not as a sentence,
     UnitedKingdom as United Kingdom."""
-    words = re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name)
+    words = [m[0] for m in re.finditer(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name)]
     if not words:
         return name
     if sentence:
@@ -219,5 +231,5 @@ def _words(name: str, sentence: bool = True) -> str:
     return " ".join(words)
 
 
-def _unique(items) -> list:
+def _unique[T: Hashable](items: Iterable[T]) -> list[T]:
     return list(dict.fromkeys(items))

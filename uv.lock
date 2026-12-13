@@ -155,6 +155,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "cli-kit" },
+    { name = "msgspec" },
     { name = "repo-settings" },
 ]
 
@@ -168,6 +169,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "cli-kit", git = "https://github.com/ianflanagan1/cli-kit?branch=main" },
+    { name = "msgspec", specifier = ">=0.19" },
     { name = "repo-settings", git = "https://github.com/ianflanagan1/repo-settings?branch=main" },
 ]
 

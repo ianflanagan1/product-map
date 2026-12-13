@@ -45,27 +45,27 @@ def register(subparsers: cli.Subparsers) -> None:
 
 
 def describe(root: Path, stdin: TextIO | None = None) -> Done:
-    stdin = stdin or sys.stdin
-    given = parse("" if stdin.isatty() else stdin.read())
+    source = stdin or sys.stdin
+    given = parse("" if source.isatty() else source.read())
     settings = config.load(root)
     kept = descriptions.accept(scan.app(settings), descriptions.load(settings.out), given)
     descriptions.save(settings.out, kept)
     return Done(f"Described {len(given)}.", str(settings.out / descriptions.FILE))
 
 
-def parse(text: str) -> dict[str, dict]:
+def parse(text: str) -> dict[str, dict[str, str]]:
     """The descriptions in text, by key, each with its title if it has one."""
-    given: dict[str, dict] = {}
+    given: dict[str, dict[str, str]] = {}
     key: str | None = None
     lines: list[str] = []
 
     def end() -> None:
         if key is None:
             return
-        record: dict = {}
-        body = [line for line in lines]
+        record: dict[str, str] = {}
+        body = list(lines)
         while body and not body[0].strip():
-            body.pop(0)
+            _ = body.pop(0)
         if body and body[0].startswith("Title:"):
             record["title"] = body.pop(0).removeprefix("Title:").strip()
         record["description"] = " ".join(" ".join(body).split())

@@ -33,7 +33,7 @@ class Entry:
     def key(self) -> str:
         return f"{self.kind}:{self.id}"
 
-    def facts(self) -> dict:
+    def facts(self) -> dict[str, object]:
         return asdict(self)
 
     def fingerprint(self) -> str:

@@ -5,11 +5,11 @@ import re
 from dataclasses import dataclass
 
 STRING = r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\""
-_STRING = re.compile(STRING, re.S)
-_CONSTANT = re.compile(r"\bconst\s+(?:\??[\w\\]+\s+)?(\w+)\s*=\s*(" + STRING + r")\s*;", re.S)
+_STRING = re.compile(STRING, re.DOTALL)
+_CONSTANT = re.compile(r"\bconst\s+(?:\??[\w\\]+\s+)?(\w+)\s*=\s*(" + STRING + r")\s*;", re.DOTALL)
 _FUNCTION = re.compile(r"\bfunction\s+(\w+)\s*\(")
-_ATTRIBUTE = re.compile(r"#\[\s*([\w\\]+)\s*\((.*?)\)\s*\]", re.S)
-_DOCBLOCK = re.compile(r"/\*\*(.*?)\*/", re.S)
+_ATTRIBUTE = re.compile(r"#\[\s*([\w\\]+)\s*\((.*?)\)\s*\]", re.DOTALL)
+_DOCBLOCK = re.compile(r"/\*\*(.*?)\*/", re.DOTALL)
 _ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\", "$": "$", "'": "'"}
 
 
@@ -85,7 +85,7 @@ def methods(code: str) -> list[Method]:
             body = code[open_brace + 1 : end - 1]
         before = code[previous_end : match.start()]
         attributes = [(m[1].rsplit("\\", 1)[-1], m[2]) for m in _ATTRIBUTE.finditer(before)]
-        docs = _DOCBLOCK.findall(before)
+        docs = [doc[1] for doc in _DOCBLOCK.finditer(before)]
         found.append(
             Method(
                 match[1],
@@ -103,10 +103,10 @@ def doc_text(doc: str) -> str:
     """A docblock's prose: its lines without leading stars, up to its first tag."""
     lines: list[str] = []
     for line in doc.splitlines():
-        line = line.strip().lstrip("*").strip()
-        if line.startswith("@"):
+        prose = line.strip().lstrip("*").strip()
+        if prose.startswith("@"):
             break
-        lines.append(line)
+        lines.append(prose)
     return " ".join(" ".join(lines).split())
 
 
@@ -120,7 +120,7 @@ def _matching(code: str, start: int, opening: str, closing: str) -> int:
             literal = _STRING.match(code, i)
             i = literal.end() if literal else i + 1
             continue
-        if code.startswith("//", i) or char == "#" and not code.startswith("#[", i):
+        if code.startswith("//", i) or (char == "#" and not code.startswith("#[", i)):
             newline = code.find("\n", i)
             i = len(code) if newline == -1 else newline + 1
             continue

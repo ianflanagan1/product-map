@@ -2,12 +2,14 @@
 template or from strings in JavaScript, without rendering either."""
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
+from typing import final, override
 
 from product_map import php
 
-_PHP_BLOCK = re.compile(r"<\?(?:php|=)(.*?)(?:\?>|\Z)", re.S)
+_PHP_BLOCK = re.compile(r"<\?(?:php|=)(.*?)(?:\?>|\Z)", re.DOTALL)
 _HIDDEN = {"script", "style", "template", "noscript"}
 _INDEX = re.compile(r"\[\s*(?:" + php.STRING + r")\s*\]")
 """An array index, such as ['name'], whose string is a key, not something shown."""
@@ -45,7 +47,7 @@ def template_html(source: str) -> str:
 
 def title(head_source: str) -> str | None:
     """The page's title, or None when it has none, or part of it is filled in as it's shown."""
-    match = re.search(r"<title>(.*?)</title>", head_source, re.S | re.I)
+    match = re.search(r"<title>(.*?)</title>", head_source, re.DOTALL | re.IGNORECASE)
     if not match or "<?" in match[1]:
         return None
     return _clean(match[1]) or None
@@ -61,12 +63,10 @@ def from_html(html: str) -> Visible:
 def from_script(source: str) -> list[str]:
     """The fixed messages a script shows: in confirm() and alert(), and in the plain strings it
     puts into the page."""
-    messages: list[str] = []
-    for match in _JS_SHOWN.finditer(source):
-        messages.append(_clean(php.unquote(match[1])))
+    messages = [_clean(php.unquote(match[1])) for match in _JS_SHOWN.finditer(source)]
     for match in _JS_ASSIGNED.finditer(source):
-        for literal in _JS_STRING.findall(match[1]):
-            text = php.unquote(literal)
+        for literal in _JS_STRING.finditer(match[1]):
+            text = php.unquote(literal[0])
             if "<" in text:
                 messages += from_html(text).texts
             else:
@@ -74,6 +74,7 @@ def from_script(source: str) -> list[str]:
     return _unique(m for m in messages if _wordy(m))
 
 
+@final
 class _Reader(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -82,12 +83,15 @@ class _Reader(HTMLParser):
         self._link: tuple[str, list[str]] | None = None
         self._button: list[str] | None = None
         self._label: list[str] | None = None
+        self._label_for: str | None = None
+        """The id of the field the open label is for, if it names one."""
         self._labels: dict[str, str] = {}
         """Each label's words, by the id of the field it's for."""
         self._ticks: list[tuple[int, str, str]] = []
         """Each tick box or choice: where it is in controls, its kind and its id or name."""
         self._unlabelled: list[int] = []
 
+    @override
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         a = {name: value or "" for name, value in attrs}
         if tag in _HIDDEN:
@@ -99,7 +103,7 @@ class _Reader(HTMLParser):
         elif tag == "label":
             self._label = []
             if a.get("for"):
-                self._labels.setdefault(a["for"], "")
+                _ = self._labels.setdefault(a["for"], "")
                 self._label_for = a["for"]
             else:
                 self._label_for = None
@@ -122,6 +126,7 @@ class _Reader(HTMLParser):
         elif tag == "select":
             self._control("menu", a.get("name") or "")
 
+    @override
     def handle_endtag(self, tag: str) -> None:
         if tag in _HIDDEN:
             self._hidden = max(0, self._hidden - 1)
@@ -144,12 +149,14 @@ class _Reader(HTMLParser):
             self._label = None
             self._unlabelled = []
 
+    @override
     def close(self) -> None:
         super().close()
         for index, kind, ident in self._ticks:
             if self._labels.get(ident):
                 self.visible.controls[index] = f"{kind}: {self._labels[ident]}"
 
+    @override
     def handle_data(self, data: str) -> None:
         if self._hidden:
             return
@@ -176,5 +183,5 @@ def _wordy(text: str) -> bool:
     return any(char.isalnum() for char in text)
 
 
-def _unique(items) -> list[str]:
+def _unique(items: Iterable[str]) -> list[str]:
     return list(dict.fromkeys(items))

@@ -5,6 +5,7 @@ entry's facts don't change, its description is kept and nothing is asked of Clau
 import json
 from pathlib import Path
 
+import msgspec
 from cli_kit.outcome import Precondition
 
 from product_map.facts import App, Entry
@@ -13,23 +14,28 @@ FILE = "descriptions.json"
 LONGEST = 500
 
 
-def load(out: Path) -> dict[str, dict]:
+type Descriptions = dict[str, dict[str, str]]
+"""Each description by its entry's key: its fingerprint, its description and, for an action, its
+title."""
+
+
+def load(out: Path) -> Descriptions:
     path = out / FILE
     if not path.exists():
         return {}
     try:
-        return json.loads(path.read_text())
-    except json.JSONDecodeError as error:
+        return msgspec.json.decode(path.read_bytes(), type=Descriptions)
+    except msgspec.DecodeError as error:
         raise Precondition(f"{path} isn't valid JSON.", str(error)) from None
 
 
-def save(out: Path, descriptions: dict[str, dict]) -> None:
+def save(out: Path, descriptions: Descriptions) -> None:
     out.mkdir(parents=True, exist_ok=True)
     text = json.dumps(descriptions, indent=2, sort_keys=True, ensure_ascii=False)
-    (out / FILE).write_text(text + "\n")
+    _ = (out / FILE).write_text(text + "\n")
 
 
-def pending(app: App, descriptions: dict[str, dict]) -> list[Entry]:
+def pending(app: App, descriptions: Descriptions) -> list[Entry]:
     """The entries with no description, or one written from facts that have since changed."""
     return [
         entry
@@ -38,7 +44,7 @@ def pending(app: App, descriptions: dict[str, dict]) -> list[Entry]:
     ]
 
 
-def accept(app: App, descriptions: dict[str, dict], given: dict[str, dict]) -> dict[str, dict]:
+def accept(app: App, descriptions: Descriptions, given: Descriptions) -> Descriptions:
     """descriptions with given's added: {key: {"description": ..., "title": ...}}, a title for
     each action. Raises Precondition, changing nothing, when any of given isn't right. Drops the
     descriptions of entries the app no longer has."""
@@ -49,8 +55,8 @@ def accept(app: App, descriptions: dict[str, dict], given: dict[str, dict]) -> d
         if entry is None:
             problems.append(f"{key}: not waiting for a description")
             continue
-        text = " ".join(str(value.get("description", "")).split())
-        title = " ".join(str(value.get("title", "")).split())
+        text = " ".join(value.get("description", "").split())
+        title = " ".join(value.get("title", "").split())
         if not text:
             problems.append(f"{key}: no description")
         elif len(text) > LONGEST:

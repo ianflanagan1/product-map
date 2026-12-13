@@ -4,13 +4,17 @@ can see, in the words its screens use. Nothing in it names the code."""
 
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+import msgspec
+
+from product_map.descriptions import Descriptions
 from product_map.facts import App, Entry
 
 INTRO = (
     "What people can see and do in {name}, in the words its screens use, for anyone describing a"
-    " problem with it. Built by product-map: build it again rather than editing it."
+    + " problem with it. Built by product-map: build it again rather than editing it."
 )
 
 # The front matter's line naming the version built from, which alone may change while the map
@@ -18,7 +22,7 @@ INTRO = (
 BUILT_FROM = re.compile(r"^built_from = .*\n", re.MULTILINE)
 
 
-def header(name: str, version: str, tracker: dict) -> str:
+def header(name: str, version: str, tracker: Mapping[str, object]) -> str:
     """The map's front matter, in TOML between +++ lines, so a script can read which app it is,
     what it was built from and where problems with it are filed; then its title and what it's
     for."""
@@ -35,14 +39,18 @@ def same(old: dict[str, str], new: dict[str, str]) -> bool:
     }
 
 
-def _table(name: str, table: dict) -> str:
+def _table(name: str, table: Mapping[str, object]) -> str:
     """table as TOML under [name]: its values first, then its tables under [name.key]."""
     values = {key: value for key, value in table.items() if not isinstance(value, dict)}
+    tables = {
+        key: msgspec.convert(value, dict[str, object])
+        for key, value in table.items()
+        if isinstance(value, dict)
+    }
     lines = [f"[{name}]", *(f"{key} = {_toml(value)}" for key, value in values.items())]
     text = "\n".join(lines) + "\n"
-    for key, value in table.items():
-        if isinstance(value, dict):
-            text += "\n" + _table(f"{name}.{key}", value)
+    for key, value in tables.items():
+        text += "\n" + _table(f"{name}.{key}", value)
     return text
 
 
@@ -53,7 +61,8 @@ def _toml(value: object) -> str:
     if isinstance(value, int | float):
         return str(value)
     if isinstance(value, list):
-        return "[" + ", ".join(_toml(item) for item in value) + "]"
+        items = msgspec.convert(value, list[object])
+        return "[" + ", ".join(_toml(item) for item in items) + "]"
     return json.dumps(str(value), ensure_ascii=False)
 
 
@@ -75,7 +84,11 @@ NOT_A_PLACE = re.compile(r"api|v\d+")
 
 
 def files(
-    app: App, descriptions: dict[str, dict], name: str, version: str, tracker: dict
+    app: App,
+    descriptions: Descriptions,
+    name: str,
+    version: str,
+    tracker: Mapping[str, object],
 ) -> dict[str, str]:
     """The map, as its files by path: index.md, read first, with the front matter, what's on
     every page and what's in each area; a file in areas/ for each area, with its pages and the
@@ -87,7 +100,7 @@ def files(
         "## Areas",
         "",
         "Each area's pages, and the things people do there, are in its file in `areas/`, next to"
-        " this one, with what's on each page and the messages it can show."
+        + " this one, with what's on each page and the messages it can show."
         + (" The choices the app offers are in `choices.md`." if _has_choices(app) else ""),
         "",
     ]
@@ -116,7 +129,7 @@ def areas(app: App) -> list[Area]:
         found.setdefault(place, Area(_slug(place), page.name)).pages.append(page)
     for action in app.actions:
         place = _place(action.paths)
-        (found[place] if place in found else other).actions.append(action)
+        (other if place is None else found.get(place, other)).actions.append(action)
     return [*found.values(), *([other] if other.pages or other.actions else [])]
 
 
@@ -128,7 +141,7 @@ def _place(paths: list[str]) -> str | None:
     for path in paths:
         parts = [part for part in path.split("/") if part]
         while parts and NOT_A_PLACE.fullmatch(parts[0]):
-            parts.pop(0)
+            _ = parts.pop(0)
         if parts and not parts[0].startswith(":"):
             return parts[0]
     return "home"
@@ -138,7 +151,7 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "home"
 
 
-def _listed(area: Area, descriptions: dict[str, dict]) -> str:
+def _listed(area: Area, descriptions: Descriptions) -> str:
     pages = ", ".join(
         page.name + (f" ({', '.join(f'`{address(p)}`' for p in page.paths)})" if page.paths else "")
         for page in area.pages
@@ -148,7 +161,7 @@ def _listed(area: Area, descriptions: dict[str, dict]) -> str:
     return f"- {area.title}, `areas/{area.slug}.md`: {contents}."
 
 
-def _area(area: Area, name: str, descriptions: dict[str, dict]) -> str:
+def _area(area: Area, name: str, descriptions: Descriptions) -> str:
     parts = [f"# {area.title}, in {name}\n"]
     if area.pages:
         parts.append("## Pages\n")
@@ -159,20 +172,21 @@ def _area(area: Area, name: str, descriptions: dict[str, dict]) -> str:
     return "\n".join(parts)
 
 
-def _title(action: Entry, descriptions: dict[str, dict]) -> str:
+def _title(action: Entry, descriptions: Descriptions) -> str:
     return descriptions.get(action.key, {}).get("title") or action.name
 
 
 def _everywhere(app: App) -> str:
-    lines = ["## On every page", ""]
+    heading = ["## On every page", ""]
+    lines = [*heading]
     if app.navigation:
         lines.append("- Links: " + ", ".join(_link(label, href) for label, href in app.navigation))
     lines += [f"- {_control(control)}" for control in app.everywhere]
     lines += [f"- Can show: {_quoted(message)}" for message in app.messages]
-    return "\n".join(lines) + "\n" if len(lines) > 2 else ""
+    return "\n".join(lines) + "\n" if len(lines) > len(heading) else ""
 
 
-def _entry(title: str, entry: Entry, descriptions: dict[str, dict]) -> str:
+def _entry(title: str, entry: Entry, descriptions: Descriptions) -> str:
     where = ", ".join(f"`{address(path)}`" for path in entry.paths) or "No address of its own"
     who = "only people logged in" if entry.login else "anyone"
     lines = [f"### {title}", "", f"{where} · {who}", ""]

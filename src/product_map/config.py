@@ -54,7 +54,7 @@ class Config:
     source: Path
     static: Path | None
     out: Path
-    tracker: dict = field(default_factory=dict)
+    tracker: dict[str, object] = field(default_factory=dict)
     """The app's tracker settings as they're written, with their version, for the map's front
     matter."""
 
@@ -94,31 +94,51 @@ def _read[V: IntEnum](root: Path, file: str, versions: type[V], missing: str) ->
             assert_never(read)
 
 
-def _config(root: Path, settings: dict, where: str, tracker: dict) -> Config:
+def _config(
+    root: Path, settings: dict[str, object], where: str, tracker: dict[str, object]
+) -> Config:
     if unknown := settings.keys() - set(SETTINGS):
         raise Precondition(f"Unknown settings in {where}: {', '.join(sorted(unknown))}.")
-    for needed in ("name", "adapter"):
-        if not isinstance(settings.get(needed), str) or not settings[needed].strip():
-            raise Precondition(f"{needed} must be set in {where}.")
-    if settings["adapter"] not in ADAPTERS:
+    name = _needed(settings, "name", where)
+    adapter = _needed(settings, "adapter", where)
+    if adapter not in ADAPTERS:
         known = ", ".join(sorted(ADAPTERS))
-        raise Precondition(f"No adapter {settings['adapter']!r}.", f"Known adapters: {known}.")
-    if defaulted := [name for name in WITH_DEFAULTS if name not in settings]:
+        raise Precondition(f"No adapter {adapter!r}.", f"Known adapters: {known}.")
+    source = _path(settings, "source", ".", where)
+    static = _path(settings, "static", "", where)
+    out = _path(settings, "out", "docs/product-map", where)
+    if defaulted := [setting for setting in WITH_DEFAULTS if setting not in settings]:
         names = " and ".join(", ".join(defaulted).rsplit(", ", 1))
         print(f"Using the defaults for {names}: {where} doesn't set them.", file=sys.stderr)
-    static = settings.get("static")
     return Config(
         root,
-        settings["name"].strip(),
-        settings["adapter"],
-        root / settings.get("source", "."),
+        name.strip(),
+        adapter,
+        root / source,
         root / static if static else None,
-        root / settings.get("out", "docs/product-map"),
+        root / out,
         tracker,
     )
 
 
-def _tracker(root: Path) -> dict:
+def _needed(settings: dict[str, object], setting: str, where: str) -> str:
+    """The setting's value, which must be words. Raises Precondition when it isn't set."""
+    value = settings.get(setting)
+    if not isinstance(value, str) or not value.strip():
+        raise Precondition(f"{setting} must be set in {where}.")
+    return value
+
+
+def _path(settings: dict[str, object], setting: str, default: str, where: str) -> str:
+    """The setting's value, a path from the repository's root, or default when it isn't set.
+    Raises Precondition when it isn't a string."""
+    value = settings.get(setting, default)
+    if not isinstance(value, str):
+        raise Precondition(f"{setting} must be a path, as a string, in {where}.")
+    return value
+
+
+def _tracker(root: Path) -> dict[str, object]:
     """The app's tracker settings, with their version, for the map to carry: they need a site and
     space, and the tracker's own tools check the rest."""
     read = _read(

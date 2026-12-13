@@ -3,7 +3,7 @@ name = "product-map"
 version = "0.1.0"
 description = "A product map of an app, for the people who report problems with it: its pages, what's on them, who can use them and the messages they show, read from the code, with a short description of each written once by Claude."
 requires-python = ">=3.13"
-dependencies = ["cli-kit", "repo-settings"]
+dependencies = ["cli-kit", "repo-settings", "msgspec>=0.19"]
 
 [project.scripts]
 product-map = "product_map.__main__:main"
