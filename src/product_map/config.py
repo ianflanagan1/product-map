@@ -23,7 +23,7 @@ from typing import assert_never
 
 import repo_settings
 from cli_kit.outcome import Precondition
-from repo_settings import Invalid, Missing, Settings, Source, Unlocatable, checkouts
+from repo_settings import Invalid, Missing, Settings, Source, Unlocatable, worktrees
 
 from product_map.adapters import ADAPTERS
 
@@ -67,7 +67,7 @@ class Config:
 def load(directory: Path) -> Config:
     """The settings of the app whose repository directory is in, from the root of its worktree.
     Raises Precondition when they're missing or wrong."""
-    root = checkouts.this_worktree(directory)
+    root = worktrees.this_worktree(directory)
     if root is None:
         raise Precondition(f"{directory} isn't in a worktree of a git repository.")
     read = _read(root, FILE, Version, "Create one, as product-map's README shows.")

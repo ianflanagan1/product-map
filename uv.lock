@@ -282,7 +282,7 @@ wheels = [
 [[package]]
 name = "repo-settings"
 version = "0.1.0"
-source = { git = "https://github.com/ianflanagan1/repo-settings?branch=main#78b58b9715d3ba46ef893733791de7a28206f7d1" }
+source = { git = "https://github.com/ianflanagan1/repo-settings?branch=main#c45b1bad7b78eef09e66dac04c18f1386fe3d8fc" }
 dependencies = [
     { name = "git-default-branch" },
     { name = "msgspec" },
